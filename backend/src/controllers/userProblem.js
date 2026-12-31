@@ -1,7 +1,9 @@
+const mongoose = require("mongoose");
 const {getLanguageById,submitBatch,submitToken} = require("../utils/ProblemUtility");
 const Problem = require("../models/problem");
 const User = require("../models/user");
 const Submission = require("../models/submission");
+const SolutionVideo = require("../models/solutionVideo");
 
 const CreateProblem = async (req,res)=> 
     {
@@ -67,8 +69,8 @@ const UpdateProblem = async (req,res)=>{
     } = req.body;
 
     try{
-      if (!id){
-         return res.status(400).send("missing id field");
+      if (!id || !mongoose.Types.ObjectId.isValid(id)){
+         return res.status(400).send("Invalid problem ID");
       }
 
       const dsaProblem = await Problem.findById(id);
@@ -132,13 +134,14 @@ const UpdateProblem = async (req,res)=>{
 const DeleteProblem = async (req,res)=>{
    const {id} = req.params;
    try{
-      if(!id){
-         return res.status(400).send("Id is Missing");
+      if(!id || !mongoose.Types.ObjectId.isValid(id)){
+         return res.status(400).send("Invalid problem ID");
       }
       const deletedProblem = await Problem.findByIdAndDelete(id);
-      // console .log(deletedProblem);
       if (!deletedProblem)
       return res.status(404).send("problem is Missing");
+
+      await SolutionVideo.deleteMany({problemId:id});
 
       res.status(200).send("Successfully Deleted");
    }
@@ -150,8 +153,8 @@ const DeleteProblem = async (req,res)=>{
 const getProblemById =  async (req,res)=>{
    const {id} = req.params;
    try{
-      if(!id){
-         return res.status(400).send("Id is Missing");
+      if(!id || !mongoose.Types.ObjectId.isValid(id)){
+         return res.status(400).send("Invalid problem ID");
       }
       const fields = req.result?.role === 'admin'
          ? '_id title description difficulty tags visibleTestCases hiddenTestCases startCode referenceSolutin'
@@ -159,6 +162,19 @@ const getProblemById =  async (req,res)=>{
       const getProblem = await Problem.findById(id).select(fields);
       if (!getProblem)
       return res.status(404).send("problem is Missing");
+
+      const videos = await SolutionVideo.findOne({problemId:id});
+
+      if(videos){
+         const responseData = {
+            ...getProblem.toObject(),
+            secureUrl: videos.secureUrl,
+            cloudinaryPublicId: videos.cloudinaryPublicId,
+            thumbnailUrl: videos.thumbnailUrl,
+            duration: videos.duration,
+         };
+         return res.status(200).send(responseData);
+      }
 
       res.status(200).send(getProblem);
    }

@@ -28,6 +28,13 @@ const submitCode = async (req,res)=>{
          return res.status(404).send("Problem not found");
     //    testcases(Hidden)
     
+    const languageId = getLanguageById(language);
+    if(!languageId)
+      return res.status(400).send("Unsupported language");
+
+    if(!Array.isArray(problem.hiddenTestCases) || problem.hiddenTestCases.length === 0)
+      return res.status(400).send("No hidden test cases configured for this problem");
+
     //   Kya apne submission store kar du pehle....
     const submittedResult = await Submission.create({
           userId,
@@ -40,8 +47,6 @@ const submitCode = async (req,res)=>{
 
     //    Judge0 code ko submit karna hai
     
-    const languageId = getLanguageById(language);
-   
     const submissions = problem.hiddenTestCases.map((testcase)=>({
         source_code:code,
         language_id: languageId,
@@ -142,6 +147,11 @@ const runCode = async(req,res)=>{
    //    Judge0 code ko submit karna hai
 
    const languageId = getLanguageById(language);
+   if(!languageId)
+     return res.status(400).send("Unsupported language");
+
+   if(!Array.isArray(problem.visibleTestCases) || problem.visibleTestCases.length === 0)
+     return res.status(400).send("No visible test cases configured for this problem");
 
    const submissions = problem.visibleTestCases.map((testcase)=>({
        source_code:code,

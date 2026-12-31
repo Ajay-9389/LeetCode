@@ -42,6 +42,20 @@ const adminOptions = [
     bgColor: 'bg-error/10 text-error',
     route: '/admin/delete',
     buttonText: 'Delete Problem'
+  },
+  {
+    id: 'video',
+    title: 'Video Problem',
+    description: 'Upload and delete editorial solution videos for coding problems.',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+      </svg>
+    ),
+    color: 'btn-info',
+    bgColor: 'bg-info/10 text-info',
+    route: '/admin/video',
+    buttonText: 'Manage Videos'
   }
 ];
 
@@ -61,11 +75,11 @@ function Admin() {
         <div className="text-center mb-10">
           <h1 className="text-4xl font-bold mb-3">Admin Panel</h1>
           <p className="text-base-content/70 text-lg">
-            Manage problems on your platform
+            Manage problems and solution videos on your platform
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
           {adminOptions.map((option) => (
             <div
               key={option.id}

@@ -183,6 +183,9 @@ function AdminPanel() {
                 Add Visible Case
               </button>
             </div>
+            {errors.visibleTestCases?.message && (
+              <span className="text-error text-sm">{errors.visibleTestCases.message}</span>
+            )}
             
             {visibleFields.map((field, index) => (
               <div key={field.id} className="border p-4 rounded-lg space-y-2">
@@ -229,6 +232,9 @@ function AdminPanel() {
                 Add Hidden Case
               </button>
             </div>
+            {errors.hiddenTestCases?.message && (
+              <span className="text-error text-sm">{errors.hiddenTestCases.message}</span>
+            )}
             
             {hiddenFields.map((field, index) => (
               <div key={field.id} className="border p-4 rounded-lg space-y-2">
@@ -280,6 +286,9 @@ function AdminPanel() {
                       rows={6}
                     />
                   </pre>
+                  {errors.startCode?.[index]?.initialCode && (
+                    <span className="text-error text-sm">{errors.startCode[index].initialCode.message}</span>
+                  )}
                 </div>
                 
                 <div className="form-control">
@@ -293,6 +302,9 @@ function AdminPanel() {
                       rows={6}
                     />
                   </pre>
+                  {errors.referenceSolution?.[index]?.completeCode && (
+                    <span className="text-error text-sm">{errors.referenceSolution[index].completeCode.message}</span>
+                  )}
                 </div>
               </div>
             ))}

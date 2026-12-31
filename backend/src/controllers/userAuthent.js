@@ -49,6 +49,9 @@ const login = async (req,res)=>{
 
         const user = await User.findOne({emailId});
 
+        if(!user)
+            throw new Error("Invalid Credentials");
+
         const match = await bcrypt.compare(password,user.password);
 
         if(!match)
@@ -80,8 +83,10 @@ const logout = async(req,res)=>{
         const {token} = req.cookies;
         const payload = jwt.decode(token);
 
-        await redisClient.set(`token:${token}`,'Blocked');
-        await redisClient.expireAt(`token:${token}`,payload.exp);
+        if(payload?.exp){
+            await redisClient.set(`token:${token}`,'Blocked');
+            await redisClient.expireAt(`token:${token}`,payload.exp);
+        }
     //    Token add kar dung Redis ke blockList
     //    Cookies ko clear kar dena.....
 
@@ -120,7 +125,7 @@ const deleteProfile = async (req,res)=>{
         const userId = req.result._id;
         await User.findByIdAndDelete(userId);
 
-        Submission.deleteMany({userId});
+        await Submission.deleteMany({userId});
         res.status(200).send("deleted successfully");
     }
     catch(err){
