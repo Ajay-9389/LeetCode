@@ -24,6 +24,8 @@ const submitCode = async (req,res)=>{
       
     //    Fetch the problem from database
        const problem =  await Problem.findById(problemId);
+       if(!problem)
+         return res.status(404).send("Problem not found");
     //    testcases(Hidden)
     
     //   Kya apne submission store kar du pehle....
@@ -66,16 +68,16 @@ const submitCode = async (req,res)=>{
     for(const test of testResult){
         if(test.status_id==3){
            testCasesPassed++;
-           runtime = runtime+parseFloat(test.time)
-           memory = Math.max(memory,test.memory);
+           runtime = runtime+(parseFloat(test.time)||0);
+           memory = Math.max(memory,test.memory||0);
         }else{
           if(test.status_id==4){
-            status = 'error'
-            errorMessage = test.stderr
+            if(status==='accepted') status = 'wrong';
+            if(!errorMessage) errorMessage = test.stderr || test.compile_output || test.status?.description || 'Wrong Answer';
           }
           else{
-            status = 'wrong'
-            errorMessage = test.stderr
+            status = 'error';
+            if(!errorMessage) errorMessage = test.stderr || test.compile_output || test.status?.description || 'Execution Error';
           }
         }
     }
@@ -84,7 +86,7 @@ const submitCode = async (req,res)=>{
     // Store the result in Database in Submission
     submittedResult.status   = status;
     submittedResult.testCasesPassed = testCasesPassed;
-    submittedResult.errorMessage = errorMessage;
+    submittedResult.errorMessage = errorMessage || '';
     submittedResult.runtime = runtime;
     submittedResult.memory = memory;
 
@@ -94,7 +96,7 @@ const submitCode = async (req,res)=>{
     
     // req.result == user Information
 
-    if(!req.result.problemSolved.includes(problemId)){
+    if(status === 'accepted' && !req.result.problemSolved.some((id)=>id.toString()===problemId.toString())){
       req.result.problemSolved.push(problemId);
       await req.result.save();
     }
@@ -102,6 +104,8 @@ const submitCode = async (req,res)=>{
     const accepted = (status == 'accepted')
     res.status(201).json({
       accepted,
+      status,
+      error: accepted ? null : (errorMessage || (status === 'wrong' ? 'Wrong Answer' : 'Execution Error')),
       totalTestCases: submittedResult.testCasesTotal,
       passedTestCases: testCasesPassed,
       runtime,
@@ -129,6 +133,8 @@ const runCode = async(req,res)=>{
 
    //    Fetch the problem from database
       const problem =  await Problem.findById(problemId);
+      if(!problem)
+        return res.status(404).send("Problem not found");
    //    testcases(Hidden)
       if(language==='cpp')
         language='c++'
@@ -160,17 +166,11 @@ const runCode = async(req,res)=>{
     for(const test of testResult){
         if(test.status_id==3){
            testCasesPassed++;
-           runtime = runtime+parseFloat(test.time)
-           memory = Math.max(memory,test.memory);
+           runtime = runtime+(parseFloat(test.time)||0);
+           memory = Math.max(memory,test.memory||0);
         }else{
-          if(test.status_id==4){
-            status = false
-            errorMessage = test.stderr
-          }
-          else{
-            status = false
-            errorMessage = test.stderr
-          }
+          status = false;
+          if(!errorMessage) errorMessage = test.stderr || test.compile_output || test.status?.description || 'Wrong Answer';
         }
     }
 
@@ -178,7 +178,10 @@ const runCode = async(req,res)=>{
   
    res.status(201).json({
     success:status,
+    error: status ? null : errorMessage,
     testCases: testResult,
+    passedTestCases: testCasesPassed,
+    totalTestCases: testResult.length,
     runtime,
     memory
    });

@@ -1,206 +1,81 @@
 import { useState, useEffect, useRef } from 'react';
-import { useForm } from 'react-hook-form';
 import Editor from '@monaco-editor/react';
 import { useParams } from 'react-router';
-import axiosClient from "../utils/axiosClient"
+import axiosClient from "../utils/axiosClient";
+import SubmissionHistory from "./SubmissionHistory";
+import ChatAi from './ChatAi';
 
+const findInitialCode = (startCode, language) => {
+  if (!Array.isArray(startCode)) return '';
+  const target = language === 'cpp' ? 'c++' : language.toLowerCase();
+  return (
+    startCode.find((sc) => {
+      const scLang = sc.language?.toLowerCase();
+      return scLang === target || scLang === language.toLowerCase();
+    })?.initialCode || ''
+  );
+};
+
+const getErrorMessage = (error, fallback = 'Internal server error') => {
+  const data = error?.response?.data;
+  if (typeof data === 'string' && data.trim()) return data;
+  if (data?.error) return data.error;
+  if (data?.message) return data.message;
+  return error?.message || fallback;
+};
 
 const ProblemPage = () => {
   const [problem, setProblem] = useState(null);
   const [selectedLanguage, setSelectedLanguage] = useState('javascript');
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [fetchingProblem, setFetchingProblem] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [runResult, setRunResult] = useState(null);
   const [submitResult, setSubmitResult] = useState(null);
+  const [submissionRefreshKey, setSubmissionRefreshKey] = useState(0);
   const [activeLeftTab, setActiveLeftTab] = useState('description');
   const [activeRightTab, setActiveRightTab] = useState('code');
   const editorRef = useRef(null);
-  let {problemId}  = useParams();
+  const selectedLanguageRef = useRef(selectedLanguage);
+  const { problemId } = useParams();
 
-  const { handleSubmit } = useForm();
-
-
-//     _id: '507f1f77bcf86cd799439011',
-//     title: 'Two Sum',
-//     description: `Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
-
-// You may assume that each input would have exactly one solution, and you may not use the same element twice.
-
-// You can return the answer in any order.
-
-// Example 1:
-// Input: nums = [2,7,11,15], target = 9
-// Output: [0,1]
-// Explanation: Because nums[0] + nums[1] == 9, we return [0, 1].
-
-// Example 2:
-// Input: nums = [3,2,4], target = 6
-// Output: [1,2]
-
-// Example 3:
-// Input: nums = [3,3], target = 6
-// Output: [0,1]
-
-// Constraints:
-// - 2 <= nums.length <= 10^4
-// - -10^9 <= nums[i] <= 10^9
-// - -10^9 <= target <= 10^9
-// - Only one valid answer exists.`,
-//     difficulty: 'easy',
-//     tags: 'array',
-//     visibleTestCases: [
-//       {
-//         input: 'nums = [2,7,11,15], target = 9',
-//         output: '[0,1]',
-//         explanation: 'Because nums[0] + nums[1] == 9, we return [0, 1].'
-//       },
-//       {
-//         input: 'nums = [3,2,4], target = 6',
-//         output: '[1,2]',
-//         explanation: 'Because nums[1] + nums[2] == 6, we return [1, 2].'
-//       }
-//     ],
-//     startCode: [
-//       {
-//         language: 'javascript',
-//         initialCode: `/**
-//  * @param {number[]} nums
-//  * @param {number} target
-//  * @return {number[]}
-//  */
-// var twoSum = function(nums, target) {
-    
-// };`
-//       },
-//       {
-//         language: 'java',
-//         initialCode: `class Solution {
-//     public int[] twoSum(int[] nums, int target) {
-        
-//     }
-// }`
-//       },
-//       {
-//         language: 'cpp',
-//         initialCode: `class Solution {
-// public:
-//     vector<int> twoSum(vector<int>& nums, int target) {
-        
-//     }
-// };`
-//       }
-//     ],
-//     editorial: {
-//       content: `## Approach 1: Brute Force
-
-// The brute force approach is simple. Loop through each element x and find if there is another value that equals to target - x.
-
-// **Algorithm:**
-// 1. For each element in the array
-// 2. Check if target - current element exists in the rest of the array
-// 3. If found, return the indices
-
-// **Complexity Analysis:**
-// - Time complexity: O(n²)
-// - Space complexity: O(1)
-
-// ## Approach 2: Hash Table
-
-// To improve our runtime complexity, we need a more efficient way to check if the complement exists in the array. If the complement exists, we need to get its index. What is the best way to maintain a mapping of each element in the array to its index? A hash table.
-
-// **Algorithm:**
-// 1. Create a hash table to store elements and their indices
-// 2. For each element, calculate complement = target - current element
-// 3. If complement exists in hash table, return indices
-// 4. Otherwise, add current element to hash table
-
-// **Complexity Analysis:**
-// - Time complexity: O(n)
-// - Space complexity: O(n)`
-//     },
-//     solutions: [
-//       {
-//         language: 'javascript',
-//         title: 'Hash Table Approach',
-//         code: `var twoSum = function(nums, target) {
-//     const map = new Map();
-    
-//     for (let i = 0; i < nums.length; i++) {
-//         const complement = target - nums[i];
-        
-//         if (map.has(complement)) {
-//             return [map.get(complement), i];
-//         }
-        
-//         map.set(nums[i], i);
-//     }
-    
-//     return [];
-// };`
-//       },
-//       {
-//         language: 'java',
-//         title: 'Hash Table Approach',
-//         code: `class Solution {
-//     public int[] twoSum(int[] nums, int target) {
-//         Map<Integer, Integer> map = new HashMap<>();
-        
-//         for (int i = 0; i < nums.length; i++) {
-//             int complement = target - nums[i];
-            
-//             if (map.containsKey(complement)) {
-//                 return new int[] { map.get(complement), i };
-//             }
-            
-//             map.put(nums[i], i);
-//         }
-        
-//         return new int[0];
-//     }
-// }`
-//       }
-//     ]
-//   };
-
-  const findInitialCode = (startCode, language) => {
-    if (!Array.isArray(startCode)) return '';
-    const target = language === 'cpp' ? 'c++' : language.toLowerCase();
-    return (
-      startCode.find((sc) => {
-        const scLang = sc.language?.toLowerCase();
-        return scLang === target || scLang === language.toLowerCase();
-      })?.initialCode || ''
-    );
-  };
-
-  // Fetch problem data
   useEffect(() => {
+    selectedLanguageRef.current = selectedLanguage;
+  }, [selectedLanguage]);
+
+  useEffect(() => {
+    let cancelled = false;
+
     const fetchProblem = async () => {
-      setLoading(true);
+      setFetchingProblem(true);
+      setFetchError(null);
+      setProblem(null);
+      setRunResult(null);
+      setSubmitResult(null);
+
       try {
         const response = await axiosClient.get(`/problem/problemById/${problemId}`);
+        if (cancelled) return;
         const data = response.data;
-        const initialCode = findInitialCode(data?.startCode, selectedLanguage);
-
         setProblem(data);
-        setCode(initialCode);
-        setLoading(false);
+        setCode(findInitialCode(data?.startCode, selectedLanguageRef.current));
       } catch (error) {
+        if (cancelled) return;
         console.error('Error fetching problem:', error);
         setProblem(null);
-        setLoading(false);
+        setFetchError(getErrorMessage(error, 'Failed to load problem'));
+      } finally {
+        if (!cancelled) setFetchingProblem(false);
       }
     };
 
     fetchProblem();
+    return () => {
+      cancelled = true;
+    };
   }, [problemId]);
-
-  // Update code when language changes
-  useEffect(() => {
-    if (problem) {
-      setCode(findInitialCode(problem.startCode, selectedLanguage));
-    }
-  }, [selectedLanguage, problem]);
 
   const handleEditorChange = (value) => {
     setCode(value || '');
@@ -212,51 +87,52 @@ const ProblemPage = () => {
 
   const handleLanguageChange = (language) => {
     setSelectedLanguage(language);
+    if (problem) {
+      setCode(findInitialCode(problem.startCode, language));
+    }
   };
 
   const handleRun = async () => {
-    setLoading(true);
+    setIsRunning(true);
     setRunResult(null);
-    
+
     try {
       const response = await axiosClient.post(`/submission/run/${problemId}`, {
         code,
         language: selectedLanguage
       });
-
       setRunResult(response.data);
-      setLoading(false);
-      setActiveRightTab('testcase');
-      
     } catch (error) {
       console.error('Error running code:', error);
       setRunResult({
         success: false,
-        error: 'Internal server error'
+        error: getErrorMessage(error, 'Internal server error')
       });
-      setLoading(false);
+    } finally {
+      setIsRunning(false);
       setActiveRightTab('testcase');
     }
   };
 
   const handleSubmitCode = async () => {
-    setLoading(true);
+    setIsSubmitting(true);
     setSubmitResult(null);
-    
+
     try {
-        const response = await axiosClient.post(`/submission/submit/${problemId}`, {
-        code:code,
+      const response = await axiosClient.post(`/submission/submit/${problemId}`, {
+        code,
         language: selectedLanguage
       });
-
-       setSubmitResult(response.data);
-       setLoading(false);
-       setActiveRightTab('result');
-      
+      setSubmitResult(response.data);
+      setSubmissionRefreshKey((prev) => prev + 1);
     } catch (error) {
       console.error('Error submitting code:', error);
-      setSubmitResult(null);
-      setLoading(false);
+      setSubmitResult({
+        accepted: false,
+        error: getErrorMessage(error, 'Submission failed')
+      });
+    } finally {
+      setIsSubmitting(false);
       setActiveRightTab('result');
     }
   };
@@ -271,7 +147,7 @@ const ProblemPage = () => {
   };
 
   const getDifficultyColor = (difficulty) => {
-    switch (difficulty) {
+    switch (difficulty?.toLowerCase()) {
       case 'easy': return 'text-green-500';
       case 'medium': return 'text-yellow-500';
       case 'hard': return 'text-red-500';
@@ -279,7 +155,9 @@ const ProblemPage = () => {
     }
   };
 
-  if (loading && !problem) {
+  const actionLoading = isRunning || isSubmitting;
+
+  if (fetchingProblem) {
     return (
       <div className="flex justify-center items-center min-h-screen">
         <span className="loading loading-spinner loading-lg"></span>
@@ -287,141 +165,169 @@ const ProblemPage = () => {
     );
   }
 
+  if (fetchError || !problem) {
+    return (
+      <div className="flex justify-center items-center min-h-screen p-6">
+        <div className="alert alert-error max-w-lg shadow-lg">
+          <span>{fetchError || 'Problem not found'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  const solutions = problem.referenceSolution || problem.referenceSolutin || [];
+
   return (
     <div className="h-screen flex bg-base-100">
       {/* Left Panel */}
-      <div className="w-1/2 flex flex-col border-r border-base-300">
+      <div className="w-1/2 flex flex-col border-r border-base-300 min-h-0">
         {/* Left Tabs */}
         <div className="tabs tabs-bordered bg-base-200 px-4">
-          <button 
+          <button
             className={`tab ${activeLeftTab === 'description' ? 'tab-active' : ''}`}
             onClick={() => setActiveLeftTab('description')}
           >
             Description
           </button>
-          <button 
+          <button
             className={`tab ${activeLeftTab === 'editorial' ? 'tab-active' : ''}`}
             onClick={() => setActiveLeftTab('editorial')}
           >
             Editorial
           </button>
-          <button 
+          <button
             className={`tab ${activeLeftTab === 'solutions' ? 'tab-active' : ''}`}
             onClick={() => setActiveLeftTab('solutions')}
           >
             Solutions
           </button>
-          <button 
+          <button
             className={`tab ${activeLeftTab === 'submissions' ? 'tab-active' : ''}`}
             onClick={() => setActiveLeftTab('submissions')}
           >
             Submissions
           </button>
+          <button
+            className={`tab ${activeLeftTab === 'chatAI' ? 'tab-active' : ''}`}
+            onClick={() => setActiveLeftTab('chatAI')}
+          >
+            ChatAI
+          </button>
         </div>
 
         {/* Left Content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {problem && (
-            <>
-              {activeLeftTab === 'description' && (
-                <div>
-                  <div className="flex items-center gap-4 mb-6">
-                    <h1 className="text-2xl font-bold">{problem.title}</h1>
-                    <div className={`badge badge-outline ${getDifficultyColor(problem.difficulty)}`}>
-                      {problem.difficulty.charAt(0).toUpperCase() + problem.difficulty.slice(1)}
+        <div
+          className={`flex-1 min-h-0 p-6 ${
+            activeLeftTab === 'chatAI' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+          }`}
+        >
+          {activeLeftTab === 'description' && (
+            <div>
+              <div className="flex items-center gap-4 mb-6">
+                <h1 className="text-2xl font-bold">{problem.title}</h1>
+                {problem.difficulty && (
+                  <div className={`badge badge-outline ${getDifficultyColor(problem.difficulty)}`}>
+                    {problem.difficulty.charAt(0).toUpperCase() + problem.difficulty.slice(1)}
+                  </div>
+                )}
+                {problem.tags && <div className="badge badge-primary">{problem.tags}</div>}
+              </div>
+
+              <div className="prose max-w-none">
+                <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                  {problem.description}
+                </div>
+              </div>
+
+              <div className="mt-8">
+                <h3 className="text-lg font-semibold mb-4">Examples:</h3>
+                <div className="space-y-4">
+                  {problem.visibleTestCases?.map((example, index) => (
+                    <div key={index} className="bg-base-200 p-4 rounded-lg">
+                      <h4 className="font-semibold mb-2">Example {index + 1}:</h4>
+                      <div className="space-y-2 text-sm font-mono">
+                        <div><strong>Input:</strong> {example.input}</div>
+                        <div><strong>Output:</strong> {example.output}</div>
+                        <div><strong>Explanation:</strong> {example.explanation ?? example.explaination}</div>
+                      </div>
                     </div>
-                    <div className="badge badge-primary">{problem.tags}</div>
-                  </div>
-
-                  <div className="prose max-w-none">
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                      {problem.description}
-                    </div>
-                  </div>
-
-                  <div className="mt-8">
-                    <h3 className="text-lg font-semibold mb-4">Examples:</h3>
-                    <div className="space-y-4">
-                      {problem.visibleTestCases?.map((example, index) => (
-                        <div key={index} className="bg-base-200 p-4 rounded-lg">
-                          <h4 className="font-semibold mb-2">Example {index + 1}:</h4>
-                          <div className="space-y-2 text-sm font-mono">
-                            <div><strong>Input:</strong> {example.input}</div>
-                            <div><strong>Output:</strong> {example.output}</div>
-                            <div><strong>Explanation:</strong> {example.explanation ?? example.explaination}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              )}
-
-              {activeLeftTab === 'editorial' && (
-                <div className="prose max-w-none">
-                  <h2 className="text-xl font-bold mb-4">Editorial</h2>
-                  <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                    {'Editorial is here for the problem'}
-                  </div>
-                </div>
-              )}
-
-              {activeLeftTab === 'solutions' && (
-                <div>
-                  <h2 className="text-xl font-bold mb-4">Solutions</h2>
-                  <div className="space-y-6">
-                    {(() => {
-                      const solutions = problem.referenceSolution || problem.referenceSolutin || [];
-                      if (solutions.length === 0) {
-                        return <p className="text-gray-500">Solutions will be available after you solve the problem.</p>;
-                      }
-                      return solutions.map((solution, index) => (
-                        <div key={index} className="border border-base-300 rounded-lg">
-                          <div className="bg-base-200 px-4 py-2 rounded-t-lg">
-                            <h3 className="font-semibold">{problem?.title} - {solution?.language}</h3>
-                          </div>
-                          <div className="p-4">
-                            <pre className="bg-base-300 p-4 rounded text-sm overflow-x-auto">
-                              <code>{solution?.completeCode}</code>
-                            </pre>
-                          </div>
-                        </div>
-                      ));
-                    })()}
-                  </div>
-                </div>
-              )}
-
-              {activeLeftTab === 'submissions' && (
-                <div>
-                  <h2 className="text-xl font-bold mb-4">My Submissions</h2>
-                  <div className="text-gray-500">
-                    Your submission history will appear here.
-                  </div>
-                </div>
-              )}
-            </>
+              </div>
+            </div>
           )}
+
+          {activeLeftTab === 'editorial' && (
+            <div className="prose max-w-none">
+              <h2 className="text-xl font-bold mb-4">Editorial</h2>
+              <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                {'Editorial is here for the problem'}
+              </div>
+            </div>
+          )}
+
+          {activeLeftTab === 'solutions' && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">Solutions</h2>
+              <div className="space-y-6">
+                {solutions.length === 0 ? (
+                  <p className="text-gray-500">Solutions will be available after you solve the problem.</p>
+                ) : (
+                  solutions.map((solution, index) => (
+                    <div key={index} className="border border-base-300 rounded-lg">
+                      <div className="bg-base-200 px-4 py-2 rounded-t-lg">
+                        <h3 className="font-semibold">{problem?.title} - {solution?.language}</h3>
+                      </div>
+                      <div className="p-4">
+                        <pre className="bg-base-300 p-4 rounded text-sm overflow-x-auto">
+                          <code>{solution?.completeCode}</code>
+                        </pre>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeLeftTab === 'submissions' && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">My Submissions</h2>
+              <SubmissionHistory problemId={problemId} refreshKey={submissionRefreshKey} />
+            </div>
+          )}
+
+          <div
+            className={activeLeftTab === 'chatAI' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}
+          >
+            <h2 className="text-xl font-bold mb-4 shrink-0">CHAT with AI</h2>
+            <ChatAi
+              key={problem._id}
+              problem={problem}
+              code={code}
+              language={selectedLanguage}
+            />
+          </div>
         </div>
       </div>
 
       {/* Right Panel */}
-      <div className="w-1/2 flex flex-col">
+      <div className="w-1/2 flex flex-col min-h-0">
         {/* Right Tabs */}
         <div className="tabs tabs-bordered bg-base-200 px-4">
-          <button 
+          <button
             className={`tab ${activeRightTab === 'code' ? 'tab-active' : ''}`}
             onClick={() => setActiveRightTab('code')}
           >
             Code
           </button>
-          <button 
+          <button
             className={`tab ${activeRightTab === 'testcase' ? 'tab-active' : ''}`}
             onClick={() => setActiveRightTab('testcase')}
           >
             Testcase
           </button>
-          <button 
+          <button
             className={`tab ${activeRightTab === 'result' ? 'tab-active' : ''}`}
             onClick={() => setActiveRightTab('result')}
           >
@@ -430,9 +336,9 @@ const ProblemPage = () => {
         </div>
 
         {/* Right Content */}
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-h-0">
           {activeRightTab === 'code' && (
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 flex flex-col min-h-0">
               {/* Language Selector */}
               <div className="flex justify-between items-center p-4 border-b border-base-300">
                 <div className="flex gap-2">
@@ -449,7 +355,7 @@ const ProblemPage = () => {
               </div>
 
               {/* Monaco Editor */}
-              <div className="flex-1">
+              <div className="flex-1 min-h-0">
                 <Editor
                   height="100%"
                   language={getLanguageForMonaco(selectedLanguage)}
@@ -483,7 +389,7 @@ const ProblemPage = () => {
               {/* Action Buttons */}
               <div className="p-4 border-t border-base-300 flex justify-between">
                 <div className="flex gap-2">
-                  <button 
+                  <button
                     className="btn btn-ghost btn-sm"
                     onClick={() => setActiveRightTab('testcase')}
                   >
@@ -492,17 +398,19 @@ const ProblemPage = () => {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    className={`btn btn-outline btn-sm ${loading ? 'loading' : ''}`}
+                    className="btn btn-outline btn-sm"
                     onClick={handleRun}
-                    disabled={loading}
+                    disabled={actionLoading}
                   >
+                    {isRunning && <span className="loading loading-spinner loading-xs"></span>}
                     Run
                   </button>
                   <button
-                    className={`btn btn-primary btn-sm ${loading ? 'loading' : ''}`}
+                    className="btn btn-primary btn-sm"
                     onClick={handleSubmitCode}
-                    disabled={loading}
+                    disabled={actionLoading}
                   >
+                    {isSubmitting && <span className="loading loading-spinner loading-xs"></span>}
                     Submit
                   </button>
                 </div>
@@ -515,23 +423,21 @@ const ProblemPage = () => {
               <h3 className="font-semibold mb-4">Test Results</h3>
               {runResult ? (
                 <div className={`alert ${runResult.success ? 'alert-success' : 'alert-error'} mb-4`}>
-                  <div>
+                  <div className="w-full">
                     {runResult.success ? (
                       <div>
                         <h4 className="font-bold">✅ All test cases passed!</h4>
-                        <p className="text-sm mt-2">Runtime: {runResult.runtime+" sec"}</p>
-                        <p className="text-sm">Memory: {runResult.memory+" KB"}</p>
-                        
+                        <p className="text-sm mt-2">Runtime: {runResult.runtime ?? 0} sec</p>
+                        <p className="text-sm">Memory: {runResult.memory ?? 0} KB</p>
+
                         <div className="mt-4 space-y-2">
-                          {runResult.testCases.map((tc, i) => (
-                            <div key={i} className="bg-base-100 p-3 rounded text-xs">
+                          {runResult.testCases?.map((tc, i) => (
+                            <div key={i} className="bg-base-100 text-base-content p-3 rounded text-xs">
                               <div className="font-mono">
                                 <div><strong>Input:</strong> {tc.stdin}</div>
                                 <div><strong>Expected:</strong> {tc.expected_output}</div>
                                 <div><strong>Output:</strong> {tc.stdout}</div>
-                                <div className={'text-green-600'}>
-                                  {'✓ Passed'}
-                                </div>
+                                <div className="text-green-600">✓ Passed</div>
                               </div>
                             </div>
                           ))}
@@ -539,21 +445,33 @@ const ProblemPage = () => {
                       </div>
                     ) : (
                       <div>
-                        <h4 className="font-bold">❌ {runResult.error || 'Error'}</h4>
-                        <div className="mt-4 space-y-2">
-                          {runResult.testCases?.map((tc, i) => (
-                            <div key={i} className="bg-base-100 p-3 rounded text-xs">
-                              <div className="font-mono">
-                                <div><strong>Input:</strong> {tc.stdin}</div>
-                                <div><strong>Expected:</strong> {tc.expected_output}</div>
-                                <div><strong>Output:</strong> {tc.stdout}</div>
-                                <div className={tc.status_id==3 ? 'text-green-600' : 'text-red-600'}>
-                                  {tc.status_id==3 ? '✓ Passed' : '✗ Failed'}
+                        <h4 className="font-bold whitespace-pre-wrap">❌ {runResult.error || 'Error'}</h4>
+                        {runResult.passedTestCases != null && runResult.totalTestCases != null && (
+                          <p className="text-sm mt-1">
+                            Passed: {runResult.passedTestCases}/{runResult.totalTestCases}
+                          </p>
+                        )}
+                        {Array.isArray(runResult.testCases) && runResult.testCases.length > 0 && (
+                          <div className="mt-4 space-y-2">
+                            {runResult.testCases.map((tc, i) => (
+                              <div key={i} className="bg-base-100 text-base-content p-3 rounded text-xs">
+                                <div className="font-mono space-y-1">
+                                  <div><strong>Input:</strong> {tc.stdin}</div>
+                                  <div><strong>Expected:</strong> {tc.expected_output}</div>
+                                  <div><strong>Output:</strong> {tc.stdout}</div>
+                                  {(tc.stderr || tc.compile_output) && (
+                                    <div className="text-red-500 whitespace-pre-wrap">
+                                      <strong>Error:</strong> {tc.stderr || tc.compile_output}
+                                    </div>
+                                  )}
+                                  <div className={tc.status_id == 3 ? 'text-green-600' : 'text-red-600'}>
+                                    {tc.status_id == 3 ? '✓ Passed' : '✗ Failed'}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -576,17 +494,19 @@ const ProblemPage = () => {
                       <div>
                         <h4 className="font-bold text-lg">🎉 Accepted</h4>
                         <div className="mt-4 space-y-2">
-                          <p>Test Cases Passed: {submitResult.passedTestCases}/{submitResult.totalTestCases}</p>
-                          <p>Runtime: {submitResult.runtime + " sec"}</p>
-                          <p>Memory: {submitResult.memory + "KB"} </p>
+                          <p>Test Cases Passed: {submitResult.passedTestCases ?? 0}/{submitResult.totalTestCases ?? 0}</p>
+                          <p>Runtime: {submitResult.runtime ?? 0} sec</p>
+                          <p>Memory: {submitResult.memory ?? 0} KB</p>
                         </div>
                       </div>
                     ) : (
                       <div>
-                        <h4 className="font-bold text-lg">❌ {submitResult.error}</h4>
-                        <div className="mt-4 space-y-2">
-                          <p>Test Cases Passed: {submitResult.passedTestCases}/{submitResult.totalTestCases}</p>
-                        </div>
+                        <h4 className="font-bold text-lg whitespace-pre-wrap">❌ {submitResult.error || 'Submission Failed'}</h4>
+                        {submitResult.passedTestCases != null && submitResult.totalTestCases != null && (
+                          <div className="mt-4 space-y-2">
+                            <p>Test Cases Passed: {submitResult.passedTestCases}/{submitResult.totalTestCases}</p>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

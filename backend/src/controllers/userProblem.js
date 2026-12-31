@@ -1,6 +1,7 @@
 const {getLanguageById,submitBatch,submitToken} = require("../utils/ProblemUtility");
 const Problem = require("../models/problem");
 const User = require("../models/user");
+const Submission = require("../models/submission");
 
 const CreateProblem = async (req,res)=> 
     {
@@ -200,15 +201,12 @@ const submittedProblem = async (req,res)=>{
    try{
       const userId = req.result._id;
       const problemId = req.params.pid;
-      const ans = await Submission.find({userId,problemId});
+      const ans = await Submission.find({userId,problemId}).sort({createdAt:-1});
 
-      if(ans.length==0)
-         res.startCode(200).send("no submission is present");
-
-      res.status(200).send(ans);
+      return res.status(200).send(ans);
    }
    catch(err){
-      res.status(500).send("Internal server error")
+      return res.status(500).send("Internal server error");
    }
 }
 
